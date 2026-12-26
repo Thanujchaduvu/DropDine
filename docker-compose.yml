@@ -1,0 +1,47 @@
+name: dropdine
+services:
+  mail:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:11025:1025","127.0.0.1:18025:8025"]
+  pg:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: dropdine_pg
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+  mongo:
+    image: mongo:8
+    ports: ["127.0.0.1:57017:27017"]
+    volumes: ["mongo:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:56379:6379"]
+    command: redis-server --appendonly yes
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+  seed:
+    image: node:24-alpine
+    working_dir: /app
+    volumes: ["./:/app:ro","/app/node_modules"]
+    environment:
+      PG_URL: postgres://postgres:local@pg/dropdine_pg
+      MONGO_URL: mongodb://mongo/dropdine_mongo
+      REDIS_URL: redis://redis
+    depends_on:
+      pg: {condition: service_healthy}
+      mongo: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    command: sh -c "npm ci --omit=dev && node server/seed.ts"
+volumes:
+  pg:
+  mongo:
+  redis:
